@@ -1,0 +1,2 @@
+import Link from 'next/link';
+export default function Unauthorized(){return <main className="inner-page empty-state" style={{minHeight:'70vh',display:'grid',placeContent:'center'}}><span className="eyebrow">ACCESS RESTRICTED</span><h1 style={{fontFamily:'Georgia,serif',fontSize:'clamp(42px,7vw,76px)',fontWeight:400}}>This area is<br/><em>reserved.</em></h1><p>Your account does not have permission to access this page.</p><Link className="button button-dark" href="/">Return home</Link></main>}
