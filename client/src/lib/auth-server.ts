@@ -1,38 +1,91 @@
-import { betterAuth } from 'better-auth';
-import { mongodbAdapter } from 'better-auth/adapters/mongodb';
-import { jwt } from 'better-auth/plugins';
-import { APIError, createAuthMiddleware } from 'better-auth/api';
-import { MongoClient } from 'mongodb';
+import { betterAuth } from "better-auth";
+import { mongodbAdapter } from "better-auth/adapters/mongodb";
+import { jwt } from "better-auth/plugins";
+import { APIError, createAuthMiddleware } from "better-auth/api";
+import { MongoClient } from "mongodb";
 
-const globalForMongo = globalThis as typeof globalThis & { caterProMongo?: MongoClient };
-const client = globalForMongo.caterProMongo || new MongoClient(process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/caterpro');
-if (process.env.NODE_ENV !== 'production') globalForMongo.caterProMongo = client;
+const globalForMongo = globalThis as typeof globalThis & {
+  caterProMongo?: MongoClient;
+};
+const client =
+  globalForMongo.caterProMongo ||
+  new MongoClient(
+    process.env.MONGODB_URI || "mongodb://127.0.0.1:27017/caterpro",
+  );
+if (process.env.NODE_ENV !== "production")
+  globalForMongo.caterProMongo = client;
 
 export const auth = betterAuth({
-  database: mongodbAdapter(client.db(process.env.MONGODB_DATABASE || 'caterpro')),
-  baseURL: process.env.BETTER_AUTH_URL || process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000',
+  database: mongodbAdapter(
+    client.db(process.env.MONGODB_DATABASE || "caterpro"),
+  ),
+  baseURL:
+    process.env.BETTER_AUTH_URL ||
+    process.env.NEXT_PUBLIC_APP_URL ||
+    "http://localhost:3000",
   secret: process.env.BETTER_AUTH_SECRET,
-  trustedOrigins: (process.env.BETTER_AUTH_TRUSTED_ORIGINS || 'http://localhost:3000').split(',').map(v => v.trim()),
-  emailAndPassword: { enabled: true, minPasswordLength: 8, maxPasswordLength: 128 },
+  trustedOrigins: (
+    process.env.BETTER_AUTH_TRUSTED_ORIGINS || "http://localhost:3000"
+  )
+    .split(",")
+    .map((v) => v.trim()),
+  emailAndPassword: {
+    enabled: true,
+    minPasswordLength: 8,
+    maxPasswordLength: 128,
+  },
   hooks: {
     before: createAuthMiddleware(async (ctx) => {
-      if (ctx.path === '/sign-up/email') {
+      if (ctx.path === "/sign-up/email") {
         const password = ctx.body?.password;
-        if (typeof password !== 'string' || !/[A-Z]/.test(password) || !/[a-z]/.test(password) || !/[0-9]/.test(password)) {
-          throw APIError.fromStatus('BAD_REQUEST', { message: 'Password must include uppercase, lowercase and a number.' });
+        if (
+          typeof password !== "string" ||
+          !/[A-Z]/.test(password) ||
+          !/[a-z]/.test(password) ||
+          !/[0-9]/.test(password)
+        ) {
+          throw APIError.fromStatus("BAD_REQUEST", {
+            message: "Password must include uppercase, lowercase and a number.",
+          });
         }
       }
     }),
   },
-  socialProviders: process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET ? {
-    google: { clientId: process.env.GOOGLE_CLIENT_ID, clientSecret: process.env.GOOGLE_CLIENT_SECRET },
-  } : {},
+  socialProviders:
+    process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET
+      ? {
+          google: {
+            clientId: process.env.GOOGLE_CLIENT_ID,
+            clientSecret: process.env.GOOGLE_CLIENT_SECRET,
+          },
+        }
+      : {},
   user: {
     additionalFields: {
-      role: { type: 'string', required: false, defaultValue: 'customer', input: false },
-      phone: { type: 'string', required: false, input: true },
-      isActive: { type: 'boolean', required: false, defaultValue: true, input: false },
+      role: {
+        type: "string",
+        required: false,
+        defaultValue: "customer",
+        input: false,
+      },
+      phone: { type: "string", required: false, input: true },
+      isActive: {
+        type: "boolean",
+        required: false,
+        defaultValue: true,
+        input: false,
+      },
     },
   },
-  plugins: [jwt({ jwks: { keyPairConfig: { alg: 'RS256' } }, jwt: { issuer: process.env.BETTER_AUTH_URL || process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000' } })],
+  plugins: [
+    jwt({
+      jwks: { keyPairConfig: { alg: "RS256" } },
+      jwt: {
+        issuer:
+          process.env.BETTER_AUTH_URL ||
+          process.env.NEXT_PUBLIC_APP_URL ||
+          "http://localhost:3000",
+      },
+    }),
+  ],
 });
