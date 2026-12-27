@@ -1,0 +1,4 @@
+"use client";
+import {useEffect,useState} from 'react';import {Star} from 'lucide-react';
+type Review={_id:string;customerName:string;rating:number;comment:string};
+export function Testimonials(){const [items,setItems]=useState<Review[]>([]);useEffect(()=>{fetch(`${(process.env.NEXT_PUBLIC_API_URL||'http://localhost:5000/api').replace(/\/$/,'')}/reviews`).then(r=>r.json()).then(d=>setItems(d.items||[])).catch(()=>{});},[]);if(!items.length)return null;return <section className="section-pad testimonials-section"><span className="eyebrow">KIND WORDS FROM THE TABLE</span><h2>Gatherings worth<br/><em>remembering.</em></h2><div className="testimonial-grid">{items.slice(0,3).map(r=><article key={r._id}><div className="testimonial-stars">{Array.from({length:r.rating},(_,i)=><Star key={i} size={14} fill="currentColor"/>)}</div><p>“{r.comment}”</p><b>{r.customerName}</b></article>)}</div></section>}
