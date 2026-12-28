@@ -17,7 +17,9 @@ const normalizeOrigin = (value) => {
     return "";
   }
 };
-const CLIENT_ORIGIN = (process.env.CLIENT_ORIGIN || "http://localhost:3000")
+const CLIENT_ORIGIN = (
+  process.env.CLIENT_ORIGIN || "https://client-brown-ten-93.vercel.app"
+)
   .split(",")
   .map((x) => normalizeOrigin(x.trim()))
   .filter(Boolean);
@@ -34,7 +36,7 @@ app.use(
 const AUTH_ISSUER = normalizeOrigin(
   process.env.BETTER_AUTH_URL ||
     process.env.CLIENT_ORIGIN?.split(",")[0] ||
-    "http://localhost:3000",
+    "https://client-brown-ten-93.vercel.app",
 );
 app.use((req, res, next) => {
   res.setHeader("X-Content-Type-Options", "nosniff");
