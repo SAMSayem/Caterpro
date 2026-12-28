@@ -295,7 +295,6 @@ async function authenticate(req, res, next) {
       name: error?.name,
       message: error?.message,
       code: error?.code,
-      expectedIssuer: AUTH_ISSUER,
     });
 
     return res.status(401).json({
