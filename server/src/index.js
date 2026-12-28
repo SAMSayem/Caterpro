@@ -31,6 +31,11 @@ app.use(
     credentials: true,
   }),
 );
+const AUTH_ISSUER = normalizeOrigin(
+  process.env.BETTER_AUTH_URL ||
+    process.env.CLIENT_ORIGIN?.split(",")[0] ||
+    "http://localhost:3000",
+);
 app.use((req, res, next) => {
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
@@ -214,18 +219,36 @@ async function getSigningKey(kid, forceRefresh = false) {
     jwksCache.expires < Date.now() ||
     !jwksCache.keys.length
   ) {
-    const base =
-      process.env.BETTER_AUTH_URL || process.env.CLIENT_ORIGIN.split(",")[0];
-    const response = await fetch(`${base.replace(/\/$/, "")}/api/auth/jwks`);
-    if (!response.ok)
-      throw new Error("Unable to load authentication signing keys");
+    const response = await fetch(`${AUTH_ISSUER}/api/auth/jwks`, {
+      signal: AbortSignal.timeout(10000),
+    });
+
+    if (!response.ok) {
+      throw new Error(`JWKS request failed with status ${response.status}`);
+    }
+
     const data = await response.json();
-    jwksCache = { keys: data.keys || [], expires: Date.now() + 10 * 60 * 1000 };
+
+    jwksCache = {
+      keys: data.keys || [],
+      expires: Date.now() + 10 * 60 * 1000,
+    };
   }
+
   let jwk = jwksCache.keys.find((key) => key.kid === kid);
-  if (!jwk && !forceRefresh) return getSigningKey(kid, true);
-  if (!jwk) throw new Error("Unknown JWT signing key");
-  return crypto.createPublicKey({ key: jwk, format: "jwk" });
+
+  if (!jwk && !forceRefresh) {
+    return getSigningKey(kid, true);
+  }
+
+  if (!jwk) {
+    throw new Error("Unknown JWT signing key");
+  }
+
+  return crypto.createPublicKey({
+    key: jwk,
+    format: "jwk",
+  });
 }
 async function authenticate(req, res, next) {
   try {
@@ -241,7 +264,7 @@ async function authenticate(req, res, next) {
     const key = await getSigningKey(decodedHeader.header.kid);
     const payload = jwt.verify(token, key, {
       algorithms: ["RS256"],
-      issuer: process.env.BETTER_AUTH_URL || undefined,
+      issuer: AUTH_ISSUER,
     });
     const userId = payload.sub || payload.userId;
     if (!userId)
@@ -268,6 +291,13 @@ async function authenticate(req, res, next) {
     };
     next();
   } catch (error) {
+    console.error("Authentication verification failed:", {
+      name: error?.name,
+      message: error?.message,
+      code: error?.code,
+      expectedIssuer: AUTH_ISSUER,
+    });
+
     return res.status(401).json({
       message: "Your session is invalid or expired. Please sign in again.",
     });
