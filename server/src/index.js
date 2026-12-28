@@ -986,7 +986,7 @@ app.post(
       { $set: { status: "Failed" } },
     );
     res.redirect(
-      `${process.env.CLIENT_ORIGIN.split(",")[0]}/dashboard/customer/bookings?payment=failed`,
+      `${CLIENT_ORIGIN[0] || "http://localhost:3000"}/dashboard/customer/bookings?payment=failed`,
     );
   }),
 );
@@ -998,7 +998,7 @@ app.post(
       { $set: { status: "Failed" } },
     );
     res.redirect(
-      `${process.env.CLIENT_ORIGIN.split(",")[0]}/dashboard/customer/bookings?payment=cancelled`,
+      `${CLIENT_ORIGIN[0] || "http://localhost:3000"}/dashboard/customer/bookings?payment=cancelled`,
     );
   }),
 );
@@ -1113,11 +1113,11 @@ app.post(
       _id: bookingId,
       customerId: req.user.id,
       bookingStatus: "Completed",
-      paymentStatus: "Paid",
     });
     if (!booking)
       return res.status(400).json({
-        message: "A review is available after a completed and paid booking.",
+        message:
+          "A review is available after the catering service is completed.",
       });
     const review = await Review.create({
       bookingId,
@@ -1324,6 +1324,11 @@ app.get(
       },
       { $sort: { _id: 1 } },
     ]);
+    const statusDistribution = await Booking.aggregate([
+      { $match: { managerId: req.user.id } },
+      { $group: { _id: "$bookingStatus", count: { $sum: 1 } } },
+      { $sort: { count: -1 } },
+    ]);
     const totalPackages = await Package.countDocuments({
       managerId: req.user.id,
       deletedAt: null,
@@ -1336,6 +1341,7 @@ app.get(
         successfulTransactions: revenue?.successfulTransactions || 0,
       },
       monthlyRevenue,
+      statusDistribution,
     });
   }),
 );
@@ -1378,6 +1384,48 @@ app.get(
       bookingStatus: "Completed",
       paymentStatus: { $ne: "Paid" },
     });
+    const monthlyRevenue = await Transaction.aggregate([
+      {
+        $match: {
+          status: "Paid",
+          paidAt: {
+            $gte: new Date(
+              new Date().getFullYear(),
+              new Date().getMonth() - 5,
+              1,
+            ),
+          },
+        },
+      },
+      {
+        $group: {
+          _id: { $dateToString: { format: "%Y-%m", date: "$paidAt" } },
+          revenue: { $sum: "$amount" },
+          transactions: { $sum: 1 },
+        },
+      },
+      { $sort: { _id: 1 } },
+    ]);
+    const managerBookings = await Booking.aggregate([
+      {
+        $group: {
+          _id: "$managerId",
+          bookingCount: { $sum: 1 },
+          completedEvents: {
+            $sum: { $cond: [{ $eq: ["$bookingStatus", "Completed"] }, 1, 0] },
+          },
+          revenueReceived: {
+            $sum: {
+              $cond: [{ $eq: ["$paymentStatus", "Paid"] }, "$totalAmount", 0],
+            },
+          },
+          managerName: { $first: "$packageSnapshot.managerName" },
+          businessName: { $first: "$packageSnapshot.managerBusiness" },
+        },
+      },
+      { $sort: { bookingCount: -1 } },
+      { $limit: 10 },
+    ]);
     res.json({
       stats: {
         customers,
@@ -1390,6 +1438,8 @@ app.get(
       },
       statusDistribution,
       popularPackages,
+      monthlyRevenue,
+      managerBookings,
     });
   }),
 );
@@ -1415,6 +1465,11 @@ app.get(
           email: 1,
           role: 1,
           image: 1,
+          phone: 1,
+          businessName: 1,
+          businessDescription: 1,
+          businessAddress: 1,
+          businessImage: 1,
           createdAt: 1,
           banned: 1,
           isActive: 1,
@@ -1582,6 +1637,7 @@ app.get(
       };
     if (req.query.category && req.query.category !== "all")
       filter.category = String(req.query.category);
+    if (req.query.managerId) filter.managerId = String(req.query.managerId);
     res.json({
       items: await Package.find(filter)
         .sort({ createdAt: -1 })
@@ -1663,11 +1719,14 @@ app.post(
   authenticate,
   allow("admin"),
   asyncRoute(async (req, res) => {
+    const name = String(req.body.name || "").trim();
+    if (!name)
+      return res.status(400).json({ message: "Category name is required." });
     const item = await Category.create({
-      name: String(req.body.name || "").trim(),
-      description: req.body.description || "",
-      image: req.body.image || "",
-      icon: req.body.icon || "",
+      name: name.slice(0, 100),
+      description: String(req.body.description || "").slice(0, 500),
+      image: String(req.body.image || "").slice(0, 1000),
+      icon: String(req.body.icon || "").slice(0, 80),
     });
     res.status(201).json({ item });
   }),
@@ -1677,7 +1736,22 @@ app.patch(
   authenticate,
   allow("admin"),
   asyncRoute(async (req, res) => {
-    const item = await Category.findByIdAndUpdate(req.params.id, req.body, {
+    const allowed = ["name", "description", "image", "icon", "active"];
+    const update = {};
+    for (const key of allowed) {
+      if (req.body[key] === undefined) continue;
+      update[key] =
+        key === "active"
+          ? Boolean(req.body[key])
+          : String(req.body[key])
+              .trim()
+              .slice(0, key === "name" ? 100 : 1000);
+    }
+    if (update.name !== undefined && !update.name)
+      return res
+        .status(400)
+        .json({ message: "Category name cannot be empty." });
+    const item = await Category.findByIdAndUpdate(req.params.id, update, {
       new: true,
       runValidators: true,
     });
