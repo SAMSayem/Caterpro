@@ -7,13 +7,22 @@ import { MongoClient } from "mongodb";
 const globalForMongo = globalThis as typeof globalThis & {
   caterProMongo?: MongoClient;
 };
-const client =
-  globalForMongo.caterProMongo ||
-  new MongoClient(
-    process.env.MONGODB_URI || "mongodb://127.0.0.1:27017/caterpro",
-  );
-if (process.env.NODE_ENV !== "production")
-  globalForMongo.caterProMongo = client;
+
+const mongoUri = process.env.MONGODB_URI;
+
+if (!mongoUri) {
+  throw new Error("MONGODB_URI is not configured.");
+}
+
+export const client =
+  globalForMongo.caterProMongo ??
+  new MongoClient(mongoUri, {
+    maxPoolSize: 5,
+    serverSelectionTimeoutMS: 15000,
+    connectTimeoutMS: 15000,
+  });
+
+globalForMongo.caterProMongo = client;
 
 export const auth = betterAuth({
   database: mongodbAdapter(
