@@ -17,22 +17,35 @@ const normalizeOrigin = (value) => {
     return "";
   }
 };
-const CLIENT_ORIGIN = (
-  process.env.CLIENT_ORIGIN || "https://client-brown-ten-93.vercel.app"
-)
-  .split(",")
-  .map((x) => normalizeOrigin(x.trim()))
+
+const CLIENT_ORIGIN = [
+  ...(
+    process.env.CLIENT_ORIGIN ||
+    "https://client-brown-ten-93.vercel.app"
+  ).split(","),
+  "https://client-brown-ten-93.vercel.app",
+]
+  .map((origin) => normalizeOrigin(origin.trim()))
   .filter(Boolean);
+
 app.set("trust proxy", 1);
+
 app.use(
   cors({
-    origin(origin, cb) {
-      if (!origin || CLIENT_ORIGIN.includes(origin)) return cb(null, true);
-      return cb(new Error("Origin not allowed by CORS"));
+    origin(origin, callback) {
+      if (!origin || CLIENT_ORIGIN.includes(normalizeOrigin(origin))) {
+        return callback(null, true);
+      }
+
+      console.error("Blocked CORS origin:", origin);
+      return callback(new Error("Origin not allowed by CORS"));
     },
     credentials: true,
+    methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allowedHeaders: ["Content-Type", "Authorization"],
   }),
 );
+
 const AUTH_ISSUER = normalizeOrigin(
   process.env.BETTER_AUTH_URL ||
     process.env.CLIENT_ORIGIN?.split(",")[0] ||
