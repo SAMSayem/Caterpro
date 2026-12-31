@@ -77,6 +77,80 @@ const endpointFor = (path: string, role: string) =>
                   : path.endsWith("/profile")
                     ? null
                     : null;
+
+function RevenueTrendChart({ data }: { data: RecordItem[] }) {
+  const values = data.map((entry) => Number(entry.revenue) || 0);
+  const max = Math.max(...values, 1);
+  const width = 640;
+  const height = 210;
+  const left = 34;
+  const right = 18;
+  const top = 18;
+  const bottom = 34;
+  const points = values.map((value, index) => {
+    const x = left + (values.length <= 1 ? 0 : (index * (width - left - right)) / (values.length - 1));
+    const y = top + (height - top - bottom) * (1 - value / max);
+    return { x, y, value, label: String(data[index]?._id || "") };
+  });
+  const polyline = points.map((point) => `${point.x},${point.y}`).join(" ");
+  return (
+    <div style={{ width: "100%", overflow: "hidden" }}>
+      <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label="Monthly revenue trend" style={{ display: "block", width: "100%", minHeight: 180 }}>
+        {[0, 1, 2, 3].map((tick) => {
+          const y = top + ((height - top - bottom) * tick) / 3;
+          return <line key={tick} x1={left} x2={width - right} y1={y} y2={y} stroke="#e8ebe5" strokeDasharray="4 5" />;
+        })}
+        {points.length > 1 && <polyline points={polyline} fill="none" stroke="#315d49" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" />}
+        {points.map((point, index) => (
+          <g key={`${point.label}-${index}`}>
+            <circle cx={point.x} cy={point.y} r="5" fill="#fff" stroke="#315d49" strokeWidth="3" />
+            <text x={point.x} y={height - 10} textAnchor="middle" fill="#778078" fontSize="11">{point.label}</text>
+            <title>{`${point.label}: ৳${point.value.toLocaleString()}`}</title>
+          </g>
+        ))}
+      </svg>
+      <div style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap", color: "#657168", fontSize: 12 }}>
+        <span>Verified payment revenue</span>
+        <strong style={{ color: "#203b2e" }}>Peak: ৳{Math.max(...values, 0).toLocaleString()}</strong>
+      </div>
+    </div>
+  );
+}
+
+function BookingStatusChart({ data }: { data: RecordItem[] }) {
+  const palette = ["#315d49", "#c99c55", "#9aaf9d", "#b96d4c", "#71858a", "#d8c7a5"];
+  const total = data.reduce((sum, entry) => sum + (Number(entry.count) || 0), 0);
+  let cursor = 0;
+  const segments = data.map((entry, index) => {
+    const value = Number(entry.count) || 0;
+    const from = total ? (cursor / total) * 100 : 0;
+    cursor += value;
+    const to = total ? (cursor / total) * 100 : 0;
+    return `${palette[index % palette.length]} ${from}% ${to}%`;
+  });
+  return (
+    <div style={{ display: "grid", gridTemplateColumns: "minmax(112px, 150px) minmax(0, 1fr)", alignItems: "center", gap: 22, padding: "12px 0" }}>
+      <div aria-label={`Total ${total} bookings`} role="img" style={{ width: "min(36vw, 145px)", aspectRatio: "1", borderRadius: "50%", background: total ? `conic-gradient(${segments.join(", ")})` : "#edf0eb", display: "grid", placeItems: "center", position: "relative" }}>
+        <div style={{ width: "66%", height: "66%", borderRadius: "50%", background: "#fff", display: "grid", placeContent: "center", textAlign: "center" }}>
+          <strong style={{ fontSize: 25, color: "#1f3027", lineHeight: 1.1 }}>{total}</strong>
+          <span style={{ fontSize: 10, color: "#7a827b" }}>Bookings</span>
+        </div>
+      </div>
+      <div style={{ display: "grid", gap: 11 }}>
+        {data.map((entry, index) => (
+          <div key={String(entry._id)} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, fontSize: 12 }}>
+            <span style={{ display: "flex", alignItems: "center", gap: 8, color: "#626e65" }}>
+              <i style={{ width: 9, height: 9, borderRadius: 3, background: palette[index % palette.length], flex: "0 0 auto" }} />
+              {entry._id}
+            </span>
+            <strong style={{ color: "#26372d" }}>{Number(entry.count) || 0}</strong>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export function DashboardWorkspace({
   role,
   section = "overview",
@@ -418,56 +492,24 @@ export function DashboardWorkspace({
           <div className="analytics-grid">
             <section className="analytics-panel">
               <div className="dash-section-head">
-                <h2>Monthly revenue</h2>
+                <h2>Revenue trend</h2>
                 <span>Last 6 months · BDT</span>
               </div>
               {(stats.monthlyRevenue || []).length === 0 ? (
-                <p className="analytics-empty">
-                  Revenue activity will appear here after verified payments.
-                </p>
+                <p className="analytics-empty">Revenue activity will appear here after verified payments.</p>
               ) : (
-                <div className="analytics-bars">
-                  {stats.monthlyRevenue.map((entry: RecordItem) => (
-                    <div className="analytics-bar-item" key={entry._id}>
-                      <div className="analytics-bar-track">
-                        <span
-                          style={{
-                            height: `${Math.max(5, (Number(entry.revenue) / Math.max(...stats.monthlyRevenue.map((v: RecordItem) => Number(v.revenue) || 0), 1)) * 100)}%`,
-                          }}
-                        />
-                      </div>
-                      <b>৳{Number(entry.revenue || 0).toLocaleString()}</b>
-                      <small>{entry._id}</small>
-                    </div>
-                  ))}
-                </div>
+                <RevenueTrendChart data={stats.monthlyRevenue} />
               )}
             </section>
             <section className="analytics-panel">
               <div className="dash-section-head">
-                <h2>Booking status</h2>
+                <h2>Booking overview</h2>
                 <span>All-time distribution</span>
               </div>
               {(stats.statusDistribution || []).length === 0 ? (
-                <p className="analytics-empty">
-                  Booking activity will appear here.
-                </p>
+                <p className="analytics-empty">Booking activity will appear here.</p>
               ) : (
-                <div className="analytics-status-list">
-                  {stats.statusDistribution.map((entry: RecordItem) => (
-                    <div key={entry._id}>
-                      <span>{entry._id}</span>
-                      <b>{entry.count}</b>
-                      <i>
-                        <span
-                          style={{
-                            width: `${Math.max(3, (Number(entry.count) / Math.max(...stats.statusDistribution.map((v: RecordItem) => Number(v.count) || 0), 1)) * 100)}%`,
-                          }}
-                        />
-                      </i>
-                    </div>
-                  ))}
-                </div>
+                <BookingStatusChart data={stats.statusDistribution} />
               )}
             </section>
             {role === "admin" && (
@@ -477,26 +519,41 @@ export function DashboardWorkspace({
                   <span>Top 10 by bookings</span>
                 </div>
                 {(stats.managerBookings || []).length === 0 ? (
-                  <p className="analytics-empty">
-                    Manager booking data will appear here.
-                  </p>
+                  <p className="analytics-empty">Manager booking data will appear here.</p>
                 ) : (
                   <div className="analytics-status-list">
-                    {stats.managerBookings.map((entry: RecordItem) => (
-                      <div key={entry._id}>
-                        <span>
-                          {entry.businessName || entry.managerName || entry._id}
-                        </span>
-                        <b>{entry.bookingCount} bookings</b>
-                        <small>
-                          {entry.completedEvents} completed · ৳
-                          {Number(entry.revenueReceived || 0).toLocaleString()}{" "}
-                          received
-                        </small>
-                      </div>
-                    ))}
+                    {stats.managerBookings.map((entry: RecordItem) => {
+                      const maxBookings = Math.max(...stats.managerBookings.map((v: RecordItem) => Number(v.bookingCount) || 0), 1);
+                      const count = Number(entry.bookingCount) || 0;
+                      return (
+                        <div key={entry._id} style={{ display: "grid", gap: 7 }}>
+                          <span>{entry.businessName || entry.managerName || entry._id}</span>
+                          <b>{count} bookings</b>
+                          <i style={{ display: "block", width: "100%", height: 7, borderRadius: 20, background: "#edf0eb", overflow: "hidden" }}>
+                            <span style={{ display: "block", width: `${(count / maxBookings) * 100}%`, height: "100%", borderRadius: 20, background: "#315d49" }} />
+                          </i>
+                          <small>{entry.completedEvents} completed · ৳{Number(entry.revenueReceived || 0).toLocaleString()} received</small>
+                        </div>
+                      );
+                    })}
                   </div>
                 )}
+              </section>
+            )}
+            {role === "manager" && (stats.packagePerformance || []).length > 0 && (
+              <section className="analytics-panel analytics-manager-panel">
+                <div className="dash-section-head">
+                  <h2>Package performance</h2>
+                  <span>Bookings by package</span>
+                </div>
+                <div className="analytics-status-list">
+                  {stats.packagePerformance.map((entry: RecordItem) => (
+                    <div key={String(entry._id)}>
+                      <span>{entry.packageName || entry.name || entry._id}</span>
+                      <b>{Number(entry.bookingCount || entry.count || 0)} bookings</b>
+                    </div>
+                  ))}
+                </div>
               </section>
             )}
           </div>
