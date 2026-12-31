@@ -23,7 +23,15 @@ const CLIENT_ORIGIN = [
     process.env.CLIENT_ORIGIN ||
     "https://client-brown-ten-93.vercel.app"
   ).split(","),
+
+  // CaterPro frontend
   "https://client-brown-ten-93.vercel.app",
+
+  // SSLCommerz Sandbox
+  "https://sandbox.sslcommerz.com",
+
+  // SSLCommerz Live Gateway
+  "https://securepay.sslcommerz.com",
 ]
   .map((origin) => normalizeOrigin(origin.trim()))
   .filter(Boolean);
